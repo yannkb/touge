@@ -94,10 +94,14 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer): T
   const sky = new Sky();
   sky.scale.setScalar(4000);
   const u = sky.material.uniforms;
-  u.turbidity.value = 7;
-  u.rayleigh.value = 2.4;
-  u.mieCoefficient.value = 0.003;
-  u.mieDirectionalG.value = 0.78;
+  u.turbidity.value = 4;
+  u.rayleigh.value = 2.0;
+  u.mieCoefficient.value = 0.0008; // haze halo around the sun (higher = big white glare)
+  u.mieDirectionalG.value = 0.7;
+  // stock shader draws the sun disc ~760× brighter than the sky: a white hole when you look at it
+  const DISC = '760.0 * sundisc';
+  if (!sky.material.fragmentShader.includes(DISC)) throw new Error('Sky shader changed: sun disc patch no longer applies');
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(DISC, '40.0 * sundisc');
   u.sunPosition.value.copy(SUN_DIR);
   const envScene = new THREE.Scene();
   envScene.add(sky);

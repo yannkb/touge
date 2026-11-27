@@ -64,7 +64,8 @@ async function main(): Promise<void> {
   // MSAA'd HDR target → subtle bloom → tone map + sRGB
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   composer.addPass(new RenderPass(scene, camera.cam));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.06, 0.3, 1.2));
+  // bloom threshold sits above the sky, so only hot highlights glow (no haze around the sun)
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.06, 0.3, 3.0));
   composer.addPass(new OutputPass());
 
   let size = '';
