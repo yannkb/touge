@@ -101,7 +101,8 @@ try {
   // settings menu: Esc opens, switch to manual, E shifts up, Esc closes; music bridge answers
   await page.evaluate(() => window.__sim.reset());
   await page.keyboard.press('Escape');
-  const menuOpen = await page.isVisible('#menu');
+  // the game toggles the menu on its next frame (headless rAF ≈ 15 fps), so wait for it
+  const menuOpen = await page.waitForSelector('#menu', { state: 'visible', timeout: 3000 }).then(() => true, () => false);
   await page.selectOption('#menu select[name=transmission]', 'manual');
   await page.screenshot({ path: 'artifacts/06-menu.png' });
   await page.keyboard.press('Escape');
