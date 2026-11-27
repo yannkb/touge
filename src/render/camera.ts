@@ -29,7 +29,7 @@ export class CarCamera {
       return;
     }
     const travel = car.speed > 3 ? new THREE.Vector3(car.vx, 0, car.vz).normalize() : nose;
-    const want = nose.clone().lerp(travel, 0.55).normalize();
+    const want = nose.clone().lerp(travel, 0.75).normalize(); // mostly follow the path: the drift angle reads, the camera doesn't swing with the nose
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     this.dir.lerp(want, k).normalize();
     const target = carPos.clone().addScaledVector(this.dir, -5.8).setY(2.3);

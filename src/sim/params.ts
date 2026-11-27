@@ -35,6 +35,27 @@ export const defaultParams = {
   downshiftRpm: 3200,
   idleRpm: 900,
 
+  // arcade handling (Initial D Arcade Stage-style). Angles in degrees.
+  arcadeGrip: 1.0, // max cornering accel in grip, in g (beyond = understeer)
+  gripYawLag: 0.08, // s, how fast the nose follows the wheel in grip
+  gripRecover: 6, // 1/s, leftover slip angle fades after a drift
+  understeerScrub: 0.25, // g of speed lost when asking for more turn than grip allows
+  driftMinSpeed: 8, // m/s, below this no drift starts
+  driftKick: 1.6, // rad/s, how briskly the rear steps out on entry
+  driftBaseDeg: 28, // angle the car kicks out to on entry
+  // in a drift the stick moves the angle: into = more, centred = hold, counter = less
+  driftIntoRate: 35, // °/s at full steer into the corner
+  driftCounterRate: 80, // °/s at full countersteer
+  driftLiftRate: 25, // °/s lost with the throttle fully off (accel-off straightens)
+  driftHandbrakeRate: 30, // °/s added by the handbrake
+  driftMaxDeg: 45,
+  driftResponse: 5, // rad/s, angle response speed
+  driftDamping: 1.05, // ≥1 = critically damped: the angle never bounces past its target
+  driftGrip: 0.95, // g of lateral accel at full angle (how hard the line bends)
+  driftFullLatDeg: 25, // angle where the line bends at full driftGrip
+  driftDrive: 0.9, // share of engine force kept while sideways
+  driftScrub: 0.45, // g of drag at 90° (speed cost of drifting)
+
   // brakes & resistance
   brakeForce: 11000, // N total at full pedal
   brakeBiasFront: 0.62,

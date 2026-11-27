@@ -45,11 +45,13 @@ async function main(): Promise<void> {
 
   const settings = loadSettings();
   car.transmission = settings.transmission;
+  car.handling = settings.handling;
   const music = new Music();
   music.enabled = settings.music;
   music.onTrack = (t) => hud.showTrack(t.name, t.artist);
   const menu = new SettingsMenu(settings, music.available, (s, key) => {
     car.transmission = s.transmission;
+    car.handling = s.handling;
     music.enabled = s.music;
     if (key === 'music') (s.music ? music.race() : music.stop());
     if (key === 'musicVolume') music.volume(s.musicVolume);

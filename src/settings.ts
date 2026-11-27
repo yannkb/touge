@@ -1,12 +1,13 @@
 /** Player-facing settings (Esc menu). Separate from the dev tuning panel. */
 export interface Settings {
+  handling: 'arcade' | 'sim';
   transmission: 'auto' | 'manual';
   music: boolean;
   musicVolume: number; // 0..100, Spotify app volume
 }
 
 const KEY = 'touge-settings';
-const DEFAULTS: Settings = { transmission: 'auto', music: true, musicVolume: 70 };
+const DEFAULTS: Settings = { handling: 'arcade', transmission: 'auto', music: true, musicVolume: 70 };
 
 export function loadSettings(): Settings {
   try {
@@ -25,6 +26,11 @@ export class SettingsMenu {
   constructor(private s: Settings, musicAvailable: boolean, private onChange: (s: Settings, key: keyof Settings) => void, onNextTrack: () => void) {
     this.el.innerHTML = `
       <h2>PARAMÈTRES</h2>
+      <label>Conduite
+        <select name="handling">
+          <option value="arcade">Arcade (style borne Initial D)</option>
+          <option value="sim">Simulation (modèle de pneus)</option>
+        </select></label>
       <label>Boîte de vitesses
         <select name="transmission">
           <option value="auto">Automatique</option>
@@ -35,6 +41,11 @@ export class SettingsMenu {
       <button type="button" name="next">Morceau suivant ⏭</button>
       <p class="hint">Échap pour reprendre</p>`;
     const f = (n: string) => this.el.querySelector(`[name=${n}]`) as HTMLInputElement & HTMLSelectElement;
+    f('handling').value = s.handling;
+    f('handling').onchange = () => {
+      this.s.handling = f('handling').value as Settings['handling'];
+      save('handling');
+    };
     f('transmission').value = s.transmission;
     f('music').checked = s.music;
     f('musicVolume').value = String(s.musicVolume);

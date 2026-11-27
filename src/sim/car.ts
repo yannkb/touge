@@ -45,7 +45,20 @@ export class Car {
   gear = 1;
   reverse = false;
   transmission: 'auto' | 'manual' = 'auto';
+  handling: 'arcade' | 'sim' = 'arcade';
   private wheelRpm = 0;
+
+  // arcade drift state
+  drifting = false;
+  private turn = 1; // drift direction, +1 = left
+  private angle = 0; // drift angle into the turn (rad)
+  private angleTarget = 0;
+  private angleRate = 0;
+  private t = 0;
+  private lastBrakeT = -9;
+  private lastFullThrottleT = -9;
+  private lastSteerT = -9;
+  private lastSteerSign = 0;
 
   // telemetry (read-only for render/HUD/tests)
   steerAngle = 0;
@@ -84,6 +97,7 @@ export class Car {
 
   reset(x = 0, z = 0, heading = 0): void {
     Object.assign(this, { x, z, heading, vx: 0, vz: 0, yawRate: 0, gear: 1, reverse: false, ax: 0 });
+    Object.assign(this, { drifting: false, angle: 0, angleRate: 0, t: 0, lastBrakeT: -9, lastFullThrottleT: -9, lastSteerT: -9, lastSteerSign: 0 });
   }
 
   step(dt: number, input: CarInput): void {
@@ -145,6 +159,12 @@ export class Car {
     const FbF = -footF * sgn;
     const FbR = -(footR + input.handbrake * p.handbrakeForce) * sgn;
 
+    if (this.handling === 'arcade' && !this.reverse && u > 2) {
+      this.stepArcade(dt, input, { u, speed, beta, Nf, Nr, FxDrive, FbF, FbR, gripLimit, maxLock, rpm, L });
+      return;
+    }
+    this.drifting = false;
+
     // --- friction circle: longitudinal use eats lateral grip (wheelspin / lockup → slide)
     const demandR = FxDrive + FbR;
     const useR = Math.abs(demandR) / maxR;
@@ -203,4 +223,120 @@ export class Car {
     this.rearSliding = useR > 1 || Math.abs(alphaR) > peak * 1.4;
     this.rpm = Math.min(p.redline, rpm + (this.wheelspin ? (useR - 1) * 2500 : 0));
   }
+
+  /**
+   * Arcade handling, after Initial D Arcade Stage: grip driving is kinematic and
+   * capped by `arcadeGrip` (over the cap = understeer + scrub). A drift is a state
+   * entered by the arcade techniques (brake-tap, accel-off, feint, handbrake, power
+   * oversteer). In a drift the stick moves the ANGLE: into = more, centred = hold,
+   * counter = less/exit, lifting = straighten. The angle follows that target through a critically damped
+   * spring, so it never overshoots or snaps to the other side.
+   */
+  private stepArcade(
+    dt: number,
+    input: CarInput,
+    c: { u: number; speed: number; beta: number; Nf: number; Nr: number; FxDrive: number; FbF: number; FbR: number; gripLimit: number; maxLock: number; rpm: number; L: number },
+  ): void {
+    const p = this.p;
+    const m = p.mass;
+    const v = c.speed;
+    this.t += dt;
+    if (input.brake > 0.3) this.lastBrakeT = this.t;
+    if (input.throttle > 0.8) this.lastFullThrottleT = this.t;
+
+    const traction = p.muRear * c.Nr;
+    const wheelspin = c.FxDrive > traction;
+    const drive = Math.min(c.FxDrive, traction);
+    const resist = -p.dragCoef * v * v - p.rollingCoef * m * G;
+    const phi = Math.atan2(this.vx, this.vz); // travel direction
+    const beta = wrap(phi - this.heading);
+    const delta = input.steer * c.gripLimit;
+    const rCmd = (v * Math.tan(delta)) / c.L;
+    const rCap = (p.arcadeGrip * G) / v;
+
+    // --- drift entry (the arcade techniques)
+    const steerAbs = Math.abs(input.steer);
+    const sSign = Math.sign(input.steer);
+    if (!this.drifting && v > p.driftMinSpeed) {
+      const brakeTap = this.t - this.lastBrakeT < 0.5 && steerAbs > 0.6 && input.throttle > 0.5;
+      const accelOff = input.throttle < 0.1 && this.t - this.lastFullThrottleT < 0.3 && steerAbs > 0.7 && Math.abs(rCmd) > rCap;
+      const handbrake = input.handbrake > 0.5 && steerAbs > 0.2;
+      const feint = v > 14 && steerAbs > 0.7 && this.lastSteerSign !== 0 && sSign !== this.lastSteerSign && this.t - this.lastSteerT < 0.5;
+      const power = wheelspin && steerAbs > 0.5;
+      if (brakeTap || accelOff || handbrake || feint || power) {
+        this.drifting = true;
+        this.turn = sSign || 1;
+        this.angle = Math.max(0, -this.turn * beta);
+        this.angleRate = p.driftKick;
+        this.angleTarget = Math.max(p.driftBaseDeg * DEG, this.angle);
+      }
+    }
+    if (steerAbs > 0.7) {
+      this.lastSteerSign = sSign;
+      this.lastSteerT = this.t;
+    }
+
+    let heading: number;
+    let phiNew: number;
+    let along: number; // force along the travel direction
+    let newBeta: number;
+    if (this.drifting) {
+      const T = this.turn;
+      const into = Math.max(0, T * input.steer);
+      const counter = Math.max(0, -T * input.steer);
+      const rate = p.driftIntoRate * into - p.driftCounterRate * counter - p.driftLiftRate * (1 - input.throttle) + p.driftHandbrakeRate * input.handbrake;
+      this.angleTarget = clamp(this.angleTarget + rate * DEG * dt, -8 * DEG, p.driftMaxDeg * DEG);
+      const target = this.angleTarget;
+      const w0 = p.driftResponse;
+      this.angleRate += (w0 * w0 * (target - this.angle) - 2 * p.driftDamping * w0 * this.angleRate) * dt;
+      this.angle += this.angleRate * dt;
+      const A = Math.max(0, this.angle);
+      const lat = G * p.driftGrip * clamp(A / (p.driftFullLatDeg * DEG), 0, 1);
+      phiNew = phi + (T * lat * dt) / v;
+      along = drive * Math.cos(A) * p.driftDrive + c.FbF + c.FbR + resist - m * G * p.driftScrub * Math.sin(A);
+      if ((this.angle < 2 * DEG && this.angleRate <= 0) || v < 4) this.drifting = false;
+      heading = phiNew + T * this.angle;
+      // closing the angle: the nose never swings back out of the turn (that whip is the
+      // "bounce"); the travel direction swings in to meet the nose instead
+      if (T * wrap(heading - this.heading) < 0) {
+        heading = this.heading;
+        phiNew = heading - T * this.angle;
+      }
+      newBeta = -T * this.angle;
+      this.yawRate = wrap(heading - this.heading) / dt;
+    } else {
+      const rT = rCap * Math.tanh(rCmd / rCap);
+      this.yawRate += (rT - this.yawRate) * Math.min(1, dt / p.gripYawLag);
+      heading = this.heading + this.yawRate * dt;
+      newBeta = beta * Math.max(0, 1 - dt * p.gripRecover);
+      phiNew = heading + newBeta;
+      const excess = Math.max(0, Math.abs(rCmd) / rCap - 1);
+      along = drive + c.FbF + c.FbR + resist - m * G * p.understeerScrub * Math.min(1, excess);
+    }
+
+    const vNew = Math.max(0, v + (along / m) * dt);
+    this.heading = heading;
+    this.vx = vNew * Math.sin(phiNew);
+    this.vz = vNew * Math.cos(phiNew);
+    this.x += this.vx * dt;
+    this.z += this.vz * dt;
+    this.ax += (along / m - this.ax) * Math.min(1, dt * 10);
+
+    // --- telemetry (front wheels show the countersteer toward the travel direction)
+    this.steerAngle = this.drifting ? clamp(newBeta * 0.9 + input.steer * c.maxLock * 0.2, -c.maxLock, c.maxLock) : delta;
+    this.driftAngle = newBeta;
+    this.slipFront = 0;
+    this.slipRear = this.drifting ? newBeta : wheelspin ? 0.2 : newBeta;
+    this.loadFront = c.Nf;
+    this.loadRear = c.Nr;
+    this.latGripRear = input.handbrake > 0.5 ? 0.2 : wheelspin ? 0.3 : 1;
+    this.wheelspin = wheelspin;
+    this.rearSliding = this.drifting || wheelspin;
+    const flare = this.drifting ? input.throttle * 600 : wheelspin ? 1500 : 0;
+    this.rpm = Math.min(p.redline, c.rpm + flare);
+  }
+}
+
+function wrap(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
