@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>Touge — Phase 0</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: 'Avenir Next Condensed', 'Arial Narrow', sans-serif; }
+  canvas#game { width: 100vw; height: 100vh; display: block; }
+  #hud { position: fixed; left: 24px; bottom: 20px; color: #fff; text-shadow: 2px 2px 0 #000; pointer-events: none; }
+  #hud .speed { font-size: 64px; font-weight: 700; font-style: italic; line-height: 1; }
+  #hud .unit { font-size: 16px; opacity: .8; }
+  #hud .row { font-size: 18px; margin-top: 6px; }
+  #rpm { width: 260px; height: 10px; border: 2px solid #fff; margin-top: 8px; }
+  #rpm > div { height: 100%; background: #ff8844; }
+  #drift { position: fixed; top: 18%; width: 100%; text-align: center; color: #ffdd55; font-size: 40px; font-weight: 700; font-style: italic; text-shadow: 3px 3px 0 #a0200a; pointer-events: none; }
+  #track { position: fixed; top: 16px; right: 24px; color: #fff; font-size: 20px; font-style: italic; text-shadow: 2px 2px 0 #000; opacity: 0; transition: opacity .6s; pointer-events: none; text-align: right; }
+  #track.show { opacity: 1; }
+  #track small { display: block; font-size: 14px; opacity: .8; }
+  #menu { position: fixed; inset: 0; margin: auto; width: 420px; height: fit-content; padding: 24px 28px; background: rgba(12,10,9,.88); border: 2px solid #ff8844; color: #fff; font-size: 16px; display: flex; flex-direction: column; gap: 14px; }
+  #menu[hidden] { display: none; }
+  #menu h2 { margin: 0; font-style: italic; color: #ff8844; letter-spacing: 2px; }
+  #menu label { display: flex; flex-direction: column; gap: 6px; }
+  #menu label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
+  #menu select, #menu button { font: inherit; padding: 6px; }
+  #menu .hint { margin: 0; opacity: .6; font-size: 13px; }
+  #help { position: fixed; top: 10px; left: 12px; color: #fff; opacity: .65; font-size: 12px; white-space: pre; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div><span class="speed" id="spd">0</span> <span class="unit">km/h</span></div>
+  <div id="rpm"><div></div></div>
+  <div class="row" id="gear">N</div>
+</div>
+<div id="drift"></div>
+<div id="track"></div>
+<div id="menu" hidden></div>
+<div id="help">←→/AD direction · ↑/W accélérer · ↓/S freiner (maintenir à l'arrêt = marche arrière) · Espace frein à main
+E/Q rapport +/− (boîte manuelle) · C caméra · R recommencer · N morceau suivant · Échap paramètres
+Manette : stick G, RT/LT, A frein à main, RB/LB rapports, Y caméra, Start recommencer</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
