@@ -47,12 +47,27 @@ describe('Arcade drift — no bounce', () => {
   });
 });
 
+describe('Arcade drift — direction changes stay in grip', () => {
+  const drifts = (script: (t: number, c: Car) => Keys, kmh = 70, secs = 2) => play(kmh, script, secs).trace.some((s) => s.drifting);
+  it('S-bend on full throttle', () => expect(drifts((t) => ({ steer: t < 0.7 ? LEFT : RIGHT, gas: 1 }))).toBe(false));
+  it('S-bend lifting while switching sides', () => expect(drifts((t) => (t < 0.7 ? { steer: LEFT, gas: 1 } : t < 0.9 ? { steer: RIGHT } : { steer: RIGHT, gas: 1 }))).toBe(false));
+  it('quick lane change at 90 km/h', () => expect(drifts((t) => ({ steer: t < 0.2 ? LEFT : t < 0.4 ? RIGHT : 0, gas: 1 }), 90)).toBe(false));
+  it('slow S-bend in 1st gear on full throttle', () => expect(drifts((t) => ({ steer: t < 0.8 ? LEFT : RIGHT, gas: 1 }), 35)).toBe(false));
+  it('exiting a drift with countersteer does not flip into a drift the other way', () => {
+    const { trace } = play(70, (t) => entry(t) ?? { steer: LEFT, gas: 1 }, 4);
+    const firstEnd = trace.findIndex((s, i) => i > 0 && trace[i - 1].drifting && !s.drifting);
+    expect(firstEnd).toBeGreaterThan(0);
+    expect(trace.slice(firstEnd).some((s) => s.drifting)).toBe(false);
+    expect(Math.min(...trace.map((s) => s.beta))).toBeGreaterThan(-3 * DEG);
+  });
+});
+
 describe('Arcade drift — entry techniques', () => {
   const drifts = (script: (t: number, c: Car) => Keys, kmh = 70) => play(kmh, script, 1.5).trace.some((s) => s.drifting);
   it('brake-tap + steer + throttle', () => expect(drifts((t) => (t < 0.25 ? { steer: RIGHT, brake: 1 } : { steer: RIGHT, gas: 1 }))).toBe(true));
   it('accel-off at the grip limit', () => expect(drifts((t) => (t < 0.6 ? { steer: RIGHT, gas: 1 } : { steer: RIGHT }), 90)).toBe(true));
   it('handbrake', () => expect(drifts(() => ({ steer: RIGHT, gas: 1, hb: 1 }))).toBe(true));
-  it('feint (flick left then right)', () => expect(drifts((t) => (t < 0.3 ? { steer: LEFT, gas: 1 } : { steer: RIGHT, gas: 1 }))).toBe(true));
+  it('feint + brake-tap (flick left, brake, turn right)', () => expect(drifts((t) => (t < 0.3 ? { steer: LEFT, gas: 1 } : t < 0.5 ? { steer: RIGHT, brake: 1 } : { steer: RIGHT, gas: 1 }))).toBe(true));
   it('plain cornering on throttle stays in grip', () => expect(drifts(() => ({ steer: RIGHT, gas: 1 }))).toBe(false));
   it('braking in a straight line stays in grip', () => expect(drifts(() => ({ steer: 0, brake: 1 }))).toBe(false));
 });

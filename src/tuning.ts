@@ -40,6 +40,8 @@ const RANGES: Partial<Record<keyof Params, [number, number, number]>> = {
   torqueScale: [0.5, 3, 0.05],
   arcadeGrip: [0.6, 1.6, 0.01],
   understeerScrub: [0, 1, 0.01],
+  driftLoadTime: [0, 1.5, 0.05],
+  powerOversteer: [1, 3, 0.05],
   driftKick: [0, 4, 0.1],
   driftBaseDeg: [10, 45, 1],
   driftIntoRate: [5, 100, 1],

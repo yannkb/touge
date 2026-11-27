@@ -41,6 +41,8 @@ export const defaultParams = {
   gripRecover: 6, // 1/s, leftover slip angle fades after a drift
   understeerScrub: 0.25, // g of speed lost when asking for more turn than grip allows
   driftMinSpeed: 8, // m/s, below this no drift starts
+  driftLoadTime: 0.4, // s the wheel must be held to one side before lift-off/power can slide it
+  powerOversteer: 1.4, // wheelspin ratio (drive force / rear grip) needed for a power slide
   driftKick: 1.6, // rad/s, how briskly the rear steps out on entry
   driftBaseDeg: 28, // angle the car kicks out to on entry
   // in a drift the stick moves the angle: into = more, centred = hold, counter = less

@@ -50,6 +50,7 @@ export class Car {
 
   // arcade drift state
   drifting = false;
+  driftCause = ''; // which technique started the current/last drift
   private turn = 1; // drift direction, +1 = left
   private angle = 0; // drift angle into the turn (rad)
   private angleTarget = 0;
@@ -57,8 +58,8 @@ export class Car {
   private t = 0;
   private lastBrakeT = -9;
   private lastFullThrottleT = -9;
-  private lastSteerT = -9;
-  private lastSteerSign = 0;
+  private steerDir = 0; // side the wheel is held to (|steer| > 0.5), 0 = centred
+  private steerDirSince = 0;
 
   // telemetry (read-only for render/HUD/tests)
   steerAngle = 0;
@@ -97,7 +98,7 @@ export class Car {
 
   reset(x = 0, z = 0, heading = 0): void {
     Object.assign(this, { x, z, heading, vx: 0, vz: 0, yawRate: 0, gear: 1, reverse: false, ax: 0 });
-    Object.assign(this, { drifting: false, angle: 0, angleRate: 0, t: 0, lastBrakeT: -9, lastFullThrottleT: -9, lastSteerT: -9, lastSteerSign: 0 });
+    Object.assign(this, { drifting: false, angle: 0, angleRate: 0, t: 0, lastBrakeT: -9, lastFullThrottleT: -9, steerDir: 0, steerDirSince: 0 });
   }
 
   step(dt: number, input: CarInput): void {
@@ -227,7 +228,7 @@ export class Car {
   /**
    * Arcade handling, after Initial D Arcade Stage: grip driving is kinematic and
    * capped by `arcadeGrip` (over the cap = understeer + scrub). A drift is a state
-   * entered by the arcade techniques (brake-tap, accel-off, feint, handbrake, power
+   * entered by the arcade techniques (brake-tap, accel-off, handbrake, power
    * oversteer). In a drift the stick moves the ANGLE: into = more, centred = hold,
    * counter = less/exit, lifting = straighten. The angle follows that target through a critically damped
    * spring, so it never overshoots or snaps to the other side.
@@ -257,23 +258,27 @@ export class Car {
     // --- drift entry (the arcade techniques)
     const steerAbs = Math.abs(input.steer);
     const sSign = Math.sign(input.steer);
+    if (steerAbs < 0.2) this.steerDir = 0;
+    else if (steerAbs > 0.5 && sSign !== this.steerDir) {
+      this.steerDir = sSign;
+      this.steerDirSince = this.t;
+    }
+    // lift-off / power slides need a corner already loaded on that side, so switching
+    // direction (S-bends, lane changes, line corrections) never throws the car sideways
+    const loaded = this.steerDir === sSign && this.t - this.steerDirSince >= p.driftLoadTime && sSign * this.yawRate >= 0.8 * rCap;
     if (!this.drifting && v > p.driftMinSpeed) {
       const brakeTap = this.t - this.lastBrakeT < 0.5 && steerAbs > 0.6 && input.throttle > 0.5;
-      const accelOff = input.throttle < 0.1 && this.t - this.lastFullThrottleT < 0.3 && steerAbs > 0.7 && Math.abs(rCmd) > rCap;
+      const accelOff = loaded && input.throttle < 0.1 && this.t - this.lastFullThrottleT < 0.3 && steerAbs > 0.7;
       const handbrake = input.handbrake > 0.5 && steerAbs > 0.2;
-      const feint = v > 14 && steerAbs > 0.7 && this.lastSteerSign !== 0 && sSign !== this.lastSteerSign && this.t - this.lastSteerT < 0.5;
-      const power = wheelspin && steerAbs > 0.5;
-      if (brakeTap || accelOff || handbrake || feint || power) {
+      const power = loaded && c.FxDrive > p.powerOversteer * traction;
+      if (brakeTap || accelOff || handbrake || power) {
         this.drifting = true;
+        this.driftCause = brakeTap ? 'brake-tap' : handbrake ? 'handbrake' : accelOff ? 'accel-off' : 'power';
         this.turn = sSign || 1;
         this.angle = Math.max(0, -this.turn * beta);
         this.angleRate = p.driftKick;
         this.angleTarget = Math.max(p.driftBaseDeg * DEG, this.angle);
       }
-    }
-    if (steerAbs > 0.7) {
-      this.lastSteerSign = sSign;
-      this.lastSteerT = this.t;
     }
 
     let heading: number;
